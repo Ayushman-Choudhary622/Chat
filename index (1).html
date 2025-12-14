@@ -1,0 +1,2114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SecureChat - Anonymous Messaging</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-storage-compat.js"></script>
+    
+    <style>
+        * {
+            font-family: 'Inter', sans-serif;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --bg-light: #f8fafc;
+            --bg-dark: #0f172a;
+            --card-light: #ffffff;
+            --card-dark: #1e293b;
+            --text-light: #1e293b;
+            --text-dark: #f1f5f9;
+            --border-light: #e2e8f0;
+            --border-dark: #334155;
+            --msg-sent: #6366f1;
+            --msg-received-light: #e2e8f0;
+            --msg-received-dark: #334155;
+        }
+        
+        body {
+            margin: 0;
+            padding: 0;
+            transition: background-color 0.3s, color 0.3s;
+        }
+        
+        body.light {
+            background-color: var(--bg-light);
+            color: var(--text-light);
+        }
+        
+        body.dark {
+            background-color: var(--bg-dark);
+            color: var(--text-dark);
+        }
+        
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: #64748b;
+            border-radius: 3px;
+        }
+        
+        /* Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        @keyframes slideIn {
+            from { transform: translateX(-100%); }
+            to { transform: translateX(0); }
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+        
+        .slide-in {
+            animation: slideIn 0.3s ease-out;
+        }
+        
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+        
+        /* Typing indicator */
+        .typing-dot {
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+        
+        .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+        .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+        .typing-dot:nth-child(3) { animation-delay: 0s; }
+        
+        /* Chat bubbles */
+        .message-sent {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: white;
+            border-radius: 18px 18px 4px 18px;
+        }
+        
+        .message-received {
+            border-radius: 18px 18px 18px 4px;
+        }
+        
+        body.light .message-received {
+            background-color: var(--msg-received-light);
+        }
+        
+        body.dark .message-received {
+            background-color: var(--msg-received-dark);
+        }
+        
+        /* Cards */
+        .card {
+            transition: background-color 0.3s, border-color 0.3s;
+        }
+        
+        body.light .card {
+            background-color: var(--card-light);
+            border-color: var(--border-light);
+        }
+        
+        body.dark .card {
+            background-color: var(--card-dark);
+            border-color: var(--border-dark);
+        }
+        
+        /* Input fields */
+        .input-field {
+            transition: all 0.3s;
+        }
+        
+        body.light .input-field {
+            background-color: #f1f5f9;
+            border-color: var(--border-light);
+            color: var(--text-light);
+        }
+        
+        body.dark .input-field {
+            background-color: #0f172a;
+            border-color: var(--border-dark);
+            color: var(--text-dark);
+        }
+        
+        .input-field:focus {
+            border-color: var(--primary);
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+        }
+        
+        /* Skeleton loader */
+        .skeleton {
+            background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.5s infinite;
+        }
+        
+        body.dark .skeleton {
+            background: linear-gradient(90deg, #334155 25%, #475569 50%, #334155 75%);
+            background-size: 200% 100%;
+        }
+        
+        @keyframes shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        
+        /* Toast */
+        .toast {
+            animation: slideInRight 0.3s ease-out;
+        }
+        
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        
+        /* Online indicator */
+        .online-indicator {
+            width: 12px;
+            height: 12px;
+            background-color: #22c55e;
+            border-radius: 50%;
+            border: 2px solid white;
+        }
+        
+        .offline-indicator {
+            width: 12px;
+            height: 12px;
+            background-color: #94a3b8;
+            border-radius: 50%;
+            border: 2px solid white;
+        }
+        
+        /* Reactions */
+        .reaction-btn {
+            transition: transform 0.2s;
+        }
+        
+        .reaction-btn:hover {
+            transform: scale(1.3);
+        }
+        
+        /* Image preview */
+        .image-overlay {
+            backdrop-filter: blur(10px);
+        }
+        
+        /* Hide scrollbar for chat list on mobile */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        
+        /* Status badges */
+        .status-sent::after { content: '✓'; }
+        .status-delivered::after { content: '✓✓'; }
+        .status-read::after { content: '✓✓'; color: #3b82f6; }
+        
+        /* Hover effects */
+        .hover-lift {
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .hover-lift:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        
+        /* Mobile sidebar */
+        .sidebar-mobile {
+            transform: translateX(-100%);
+            transition: transform 0.3s ease-out;
+        }
+        
+        .sidebar-mobile.open {
+            transform: translateX(0);
+        }
+        
+        /* Reply preview */
+        .reply-preview {
+            border-left: 3px solid var(--primary);
+        }
+    </style>
+</head>
+<body class="light">
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2"></div>
+
+    <!-- Welcome / Login Screen -->
+    <div id="welcomeScreen" class="min-h-screen flex items-center justify-center p-4">
+        <div class="card border rounded-2xl p-8 max-w-md w-full shadow-xl fade-in">
+            <div class="text-center mb-8">
+                <div class="w-20 h-20 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+                    <i class="fas fa-comments text-white text-3xl"></i>
+                </div>
+                <h1 class="text-3xl font-bold bg-gradient-to-r from-indigo-500 to-purple-600 bg-clip-text text-transparent">SecureChat</h1>
+                <p class="text-gray-500 mt-2">Anonymous & Secure Messaging</p>
+            </div>
+            
+            <div id="deviceCodeSection" class="hidden">
+                <div class="bg-gradient-to-r from-indigo-50 to-purple-50 dark:from-indigo-900/20 dark:to-purple-900/20 rounded-xl p-4 mb-6">
+                    <p class="text-sm text-gray-600 dark:text-gray-400 mb-2">Your Device Code</p>
+                    <div class="flex items-center gap-2">
+                        <code id="displayDeviceCode" class="text-lg font-mono font-bold text-indigo-600 flex-1"></code>
+                        <button onclick="copyDeviceCode()" class="p-2 hover:bg-white/50 rounded-lg transition" title="Copy">
+                            <i class="fas fa-copy text-indigo-600"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="mb-6">
+                    <label class="block text-sm font-medium mb-2">Choose a Username</label>
+                    <input type="text" id="usernameInput" placeholder="Enter username..." 
+                        class="input-field w-full px-4 py-3 rounded-xl border" maxlength="20">
+                </div>
+                
+                <button onclick="completeSetup()" 
+                    class="w-full bg-gradient-to-r from-indigo-500 to-purple-600 text-white py-3 rounded-xl font-semibold hover:opacity-90 transition shadow-lg">
+                    Start Chatting
+                </button>
+                
+                <div class="mt-6 text-center">
+                    <button onclick="showRecoveryModal()" class="text-sm text-gray-500 hover:text-indigo-600 transition">
+                        <i class="fas fa-key mr-1"></i> Have a recovery code?
+                    </button>
+                </div>
+            </div>
+            
+            <div id="loadingSection" class="text-center py-8">
+                <div class="w-12 h-12 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin mx-auto mb-4"></div>
+                <p class="text-gray-500">Setting up your secure identity...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Chat App -->
+    <div id="chatApp" class="hidden h-screen flex">
+        <!-- Sidebar -->
+        <div id="sidebar" class="w-full md:w-80 lg:w-96 h-full flex flex-col card border-r sidebar-mobile md:translate-x-0 fixed md:relative z-40">
+            <!-- Sidebar Header -->
+            <div class="p-4 border-b flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="relative cursor-pointer" onclick="showProfileModal()">
+                        <img id="myProfilePic" src="https://ui-avatars.com/api/?name=User&background=6366f1&color=fff" 
+                            class="w-10 h-10 rounded-full object-cover">
+                        <div class="online-indicator absolute -bottom-0.5 -right-0.5"></div>
+                    </div>
+                    <div>
+                        <h2 id="myUsername" class="font-semibold">Loading...</h2>
+                        <p class="text-xs text-gray-500">Online</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="showNewChatModal()" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition" title="New Chat">
+                        <i class="fas fa-plus text-gray-600 dark:text-gray-300"></i>
+                    </button>
+                    <button onclick="showSettingsModal()" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition" title="Settings">
+                        <i class="fas fa-cog text-gray-600 dark:text-gray-300"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Search -->
+            <div class="p-3">
+                <div class="relative">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    <input type="text" id="searchChats" placeholder="Search chats..." 
+                        class="input-field w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm">
+                </div>
+            </div>
+            
+            <!-- Chat List -->
+            <div id="chatList" class="flex-1 overflow-y-auto hide-scrollbar">
+                <!-- Skeleton loaders -->
+                <div id="chatListSkeleton" class="p-3 space-y-3">
+                    <div class="flex items-center gap-3 p-3">
+                        <div class="w-12 h-12 rounded-full skeleton"></div>
+                        <div class="flex-1">
+                            <div class="h-4 w-24 skeleton rounded mb-2"></div>
+                            <div class="h-3 w-32 skeleton rounded"></div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3 p-3">
+                        <div class="w-12 h-12 rounded-full skeleton"></div>
+                        <div class="flex-1">
+                            <div class="h-4 w-20 skeleton rounded mb-2"></div>
+                            <div class="h-3 w-28 skeleton rounded"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Actual chat list -->
+                <div id="chatListContent" class="hidden"></div>
+                
+                <!-- Empty state -->
+                <div id="emptyChats" class="hidden flex flex-col items-center justify-center h-full p-8 text-center">
+                    <div class="w-24 h-24 bg-gradient-to-br from-indigo-100 to-purple-100 dark:from-indigo-900/30 dark:to-purple-900/30 rounded-full flex items-center justify-center mb-4">
+                        <i class="fas fa-comments text-4xl text-indigo-500"></i>
+                    </div>
+                    <h3 class="font-semibold text-lg mb-2">No chats yet</h3>
+                    <p class="text-gray-500 text-sm mb-4">Start a new conversation</p>
+                    <button onclick="showNewChatModal()" 
+                        class="px-6 py-2 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-full text-sm font-medium hover:opacity-90 transition">
+                        <i class="fas fa-plus mr-2"></i>New Chat
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Chat Area -->
+        <div id="chatArea" class="flex-1 flex flex-col h-full">
+            <!-- Empty Chat State -->
+            <div id="emptyChatArea" class="flex-1 flex flex-col items-center justify-center p-8">
+                <div class="w-32 h-32 bg-gradient-to-br from-indigo-100 to-purple-100 dark:from-indigo-900/30 dark:to-purple-900/30 rounded-full flex items-center justify-center mb-6">
+                    <i class="fas fa-paper-plane text-5xl text-indigo-500"></i>
+                </div>
+                <h2 class="text-2xl font-bold mb-2">Welcome to SecureChat</h2>
+                <p class="text-gray-500 text-center max-w-md mb-6">Select a chat or start a new conversation to begin messaging securely.</p>
+                <button onclick="showNewChatModal()" 
+                    class="px-8 py-3 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-xl font-semibold hover:opacity-90 transition shadow-lg">
+                    <i class="fas fa-plus mr-2"></i>Start New Chat
+                </button>
+            </div>
+            
+            <!-- Active Chat -->
+            <div id="activeChat" class="hidden flex-1 flex flex-col h-full">
+                <!-- Chat Header -->
+                <div class="p-4 border-b card flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <button onclick="closeChatMobile()" class="md:hidden p-2 -ml-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">
+                            <i class="fas fa-arrow-left"></i>
+                        </button>
+                        <div class="relative cursor-pointer" onclick="showUserProfileModal()">
+                            <img id="chatUserPic" src="https://ui-avatars.com/api/?name=User&background=6366f1&color=fff" 
+                                class="w-10 h-10 rounded-full object-cover">
+                            <div id="chatUserStatus" class="online-indicator absolute -bottom-0.5 -right-0.5"></div>
+                        </div>
+                        <div>
+                            <h3 id="chatUserName" class="font-semibold">Username</h3>
+                            <p id="chatUserStatusText" class="text-xs text-gray-500">Online</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="searchMessages()" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition" title="Search">
+                            <i class="fas fa-search text-gray-600 dark:text-gray-300"></i>
+                        </button>
+                        <button onclick="showChatOptions()" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition" title="Options">
+                            <i class="fas fa-ellipsis-v text-gray-600 dark:text-gray-300"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Messages Area -->
+                <div id="messagesArea" class="flex-1 overflow-y-auto p-4 space-y-3">
+                    <!-- Messages will be inserted here -->
+                </div>
+                
+                <!-- Typing Indicator -->
+                <div id="typingIndicator" class="hidden px-4 py-2">
+                    <div class="flex items-center gap-2 text-gray-500 text-sm">
+                        <div class="flex gap-1">
+                            <div class="w-2 h-2 bg-gray-400 rounded-full typing-dot"></div>
+                            <div class="w-2 h-2 bg-gray-400 rounded-full typing-dot"></div>
+                            <div class="w-2 h-2 bg-gray-400 rounded-full typing-dot"></div>
+                        </div>
+                        <span>typing...</span>
+                    </div>
+                </div>
+                
+                <!-- Reply Preview -->
+                <div id="replyPreview" class="hidden px-4 py-2 border-t card">
+                    <div class="reply-preview pl-3 py-2 rounded bg-gray-100 dark:bg-gray-700 flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-medium text-indigo-600">Replying to <span id="replyToName"></span></p>
+                            <p id="replyToText" class="text-sm text-gray-600 dark:text-gray-300 truncate max-w-xs"></p>
+                        </div>
+                        <button onclick="cancelReply()" class="p-2 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-full">
+                            <i class="fas fa-times text-gray-500"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Image Preview -->
+                <div id="imagePreview" class="hidden px-4 py-2 border-t card">
+                    <div class="relative inline-block">
+                        <img id="previewImage" src="" class="max-h-32 rounded-lg">
+                        <button onclick="cancelImage()" class="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center">
+                            <i class="fas fa-times text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Message Input -->
+                <div class="p-4 border-t card">
+                    <div class="flex items-end gap-2">
+                        <button onclick="document.getElementById('imageInput').click()" 
+                            class="p-3 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full transition">
+                            <i class="fas fa-image text-gray-500"></i>
+                        </button>
+                        <input type="file" id="imageInput" accept="image/*" class="hidden" onchange="handleImageSelect(event)">
+                        
+                        <div class="flex-1 relative">
+                            <textarea id="messageInput" placeholder="Type a message..." rows="1"
+                                class="input-field w-full px-4 py-3 rounded-2xl border resize-none max-h-32"
+                                oninput="autoResize(this); handleTyping()"></textarea>
+                        </div>
+                        
+                        <button onclick="sendMessage()" 
+                            class="p-3 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-full hover:opacity-90 transition shadow-lg">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Mobile Menu Button -->
+    <button id="mobileMenuBtn" onclick="toggleSidebar()" 
+        class="hidden fixed bottom-4 left-4 z-50 w-14 h-14 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-full shadow-lg items-center justify-center">
+        <i class="fas fa-bars text-xl"></i>
+    </button>
+
+    <!-- Modals -->
+    
+    <!-- New Chat Modal -->
+    <div id="newChatModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" onclick="closeModal('newChatModal')"></div>
+        <div class="card border rounded-2xl p-6 w-full max-w-md relative z-10 fade-in">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-bold">New Chat</h3>
+                <button onclick="closeModal('newChatModal')" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="mb-4">
+                <label class="block text-sm font-medium mb-2">Enter Device Code</label>
+                <input type="text" id="newChatCode" placeholder="e.g., ABC123XYZ" 
+                    class="input-field w-full px-4 py-3 rounded-xl border uppercase" maxlength="12">
+                <p class="text-xs text-gray-500 mt-2">Ask your friend for their device code to start chatting</p>
+            </div>
+            
+            <button onclick="startNewChat()" 
+                class="w-full bg-gradient-to-r from-indigo-500 to-purple-600 text-white py-3 rounded-xl font-semibold hover:opacity-90 transition">
+                Start Chat
+            </button>
+        </div>
+    </div>
+    
+    <!-- Profile Modal -->
+    <div id="profileModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" onclick="closeModal('profileModal')"></div>
+        <div class="card border rounded-2xl w-full max-w-md relative z-10 fade-in overflow-hidden">
+            <div class="bg-gradient-to-r from-indigo-500 to-purple-600 h-24"></div>
+            <div class="px-6 pb-6">
+                <div class="relative -mt-12 mb-4">
+                    <img id="profileModalPic" src="" class="w-24 h-24 rounded-full border-4 border-white dark:border-gray-800 object-cover">
+                    <label class="absolute bottom-0 right-0 w-8 h-8 bg-indigo-500 text-white rounded-full flex items-center justify-center cursor-pointer hover:bg-indigo-600 transition">
+                        <i class="fas fa-camera text-sm"></i>
+                        <input type="file" accept="image/*" class="hidden" onchange="updateProfilePhoto(event)">
+                    </label>
+                </div>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium mb-1">Username</label>
+                        <input type="text" id="profileUsername" class="input-field w-full px-4 py-2.5 rounded-xl border" maxlength="20">
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium mb-1">About</label>
+                        <textarea id="profileAbout" rows="2" class="input-field w-full px-4 py-2.5 rounded-xl border resize-none" 
+                            maxlength="100" placeholder="Tell us about yourself..."></textarea>
+                    </div>
+                    
+                    <div class="bg-gray-100 dark:bg-gray-700 rounded-xl p-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-sm text-gray-500">Your Device Code</span>
+                            <button onclick="copyDeviceCode()" class="text-indigo-600 text-sm font-medium">
+                                <i class="fas fa-copy mr-1"></i>Copy
+                            </button>
+                        </div>
+                        <code id="profileDeviceCode" class="text-lg font-mono font-bold text-indigo-600"></code>
+                    </div>
+                    
+                    <div class="flex items-center justify-between text-sm text-gray-500">
+                        <span>Member since</span>
+                        <span id="profileCreatedAt">-</span>
+                    </div>
+                </div>
+                
+                <div class="flex gap-3 mt-6">
+                    <button onclick="closeModal('profileModal')" class="flex-1 py-2.5 border rounded-xl font-medium hover:bg-gray-50 dark:hover:bg-gray-700 transition">
+                        Cancel
+                    </button>
+                    <button onclick="saveProfile()" class="flex-1 py-2.5 bg-gradient-to-r from-indigo-500 to-purple-600 text-white rounded-xl font-medium hover:opacity-90 transition">
+                        Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" onclick="closeModal('settingsModal')"></div>
+        <div class="card border rounded-2xl p-6 w-full max-w-md relative z-10 fade-in max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-bold">Settings</h3>
+                <button onclick="closeModal('settingsModal')" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <!-- Appearance -->
+                <div class="border-b pb-4">
+                    <h4 class="font-medium mb-3 text-gray-600 dark:text-gray-400 text-sm uppercase tracking-wide">Appearance</h4>
+                    <div class="flex items-center justify-between py-2">
+                        <div class="flex items-center gap-3">
+                            <i class="fas fa-moon text-gray-500 w-5"></i>
+                            <span>Dark Mode</span>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="darkModeToggle" class="sr-only peer" onchange="toggleDarkMode()">
+                            <div class="w-11 h-6 bg-gray-200 peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        </label>
+                    </div>
+                </div>
+                
+                <!-- Privacy -->
+                <div class="border-b pb-4">
+                    <h4 class="font-medium mb-3 text-gray-600 dark:text-gray-400 text-sm uppercase tracking-wide">Privacy</h4>
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between py-2">
+                            <div class="flex items-center gap-3">
+                                <i class="fas fa-check-double text-gray-500 w-5"></i>
+                                <span>Read Receipts</span>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="readReceiptsToggle" class="sr-only peer" checked onchange="saveSettings()">
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                            </label>
+                        </div>
+                        <div class="flex items-center justify-between py-2">
+                            <div class="flex items-center gap-3">
+                                <i class="fas fa-clock text-gray-500 w-5"></i>
+                                <span>Show Last Seen</span>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="lastSeenToggle" class="sr-only peer" checked onchange="saveSettings()">
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                            </label>
+                        </div>
+                        <div class="flex items-center justify-between py-2">
+                            <div class="flex items-center gap-3">
+                                <i class="fas fa-ghost text-gray-500 w-5"></i>
+                                <span>Ghost Mode</span>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="ghostModeToggle" class="sr-only peer" onchange="saveSettings()">
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Identity -->
+                <div class="border-b pb-4">
+                    <h4 class="font-medium mb-3 text-gray-600 dark:text-gray-400 text-sm uppercase tracking-wide">Identity</h4>
+                    <div class="bg-gray-100 dark:bg-gray-700 rounded-xl p-4 mb-3">
+                        <p class="text-xs text-gray-500 mb-1">Device Code</p>
+                        <div class="flex items-center justify-between">
+                            <code id="settingsDeviceCode" class="font-mono font-bold text-indigo-600"></code>
+                            <button onclick="copyDeviceCode()" class="text-indigo-600 text-sm">
+                                <i class="fas fa-copy"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <button onclick="showBackupModal()" class="w-full py-2.5 border rounded-xl font-medium hover:bg-gray-50 dark:hover:bg-gray-700 transition text-sm">
+                        <i class="fas fa-key mr-2"></i>Backup Recovery Code
+                    </button>
+                </div>
+                
+                <!-- Data -->
+                <div>
+                    <h4 class="font-medium mb-3 text-gray-600 dark:text-gray-400 text-sm uppercase tracking-wide">Data</h4>
+                    <button onclick="clearLocalCache()" class="w-full py-2.5 border border-orange-300 text-orange-600 rounded-xl font-medium hover:bg-orange-50 dark:hover:bg-orange-900/20 transition text-sm mb-2">
+                        <i class="fas fa-broom mr-2"></i>Clear Local Cache
+                    </button>
+                    <button onclick="confirmDeleteAccount()" class="w-full py-2.5 border border-red-300 text-red-600 rounded-xl font-medium hover:bg-red-50 dark:hover:bg-red-900/20 transition text-sm">
+                        <i class="fas fa-trash mr-2"></i>Delete Account
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- User Profile Modal -->
+    <div id="userProfileModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" onclick="closeModal('userProfileModal')"></div>
+        <div class="card border rounded-2xl w-full max-w-sm relative z-10 fade-in overflow-hidden">
+            <div class="bg-gradient-to-r from-indigo-500 to-purple-600 h-20"></div>
+            <div class="px-6 pb-6 text-center">
+                <img id="userProfilePic" src="" class="w-20 h-20 rounded-full border-4 border-white dark:border-gray-800 object-cover -mt-10 mx-auto">
+                <h3 id="userProfileName" class="text-xl font-bold mt-3">Username</h3>
+                <p id="userProfileAbout" class="text-gray-500 text-sm mt-1">About text here</p>
+                <p id="userProfileStatus" class="text-xs text-green-500 mt-2"><i class="fas fa-circle text-[8px] mr-1"></i>Online</p>
+                
+                <div class="flex gap-3 mt-6">
+                    <button onclick="blockUser()" class="flex-1 py-2.5 border border-red-300 text-red-600 rounded-xl font-medium hover:bg-red-50 dark:hover:bg-red-900/20 transition text-sm">
+                        <i class="fas fa-ban mr-1"></i>Block
+                    </button>
+                    <button onclick="reportUser()" class="flex-1 py-2.5 border border-orange-300 text-orange-600 rounded-xl font-medium hover:bg-orange-50 dark:hover:bg-orange-900/20 transition text-sm">
+                        <i class="fas fa-flag mr-1"></i>Report
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Image Viewer Modal -->
+    <div id="imageViewerModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/90 image-overlay">
+        <button onclick="closeModal('imageViewerModal')" class="absolute top-4 right-4 text-white p-3 hover:bg-white/10 rounded-full transition">
+            <i class="fas fa-times text-2xl"></i>
+        </button>
+        <img id="viewerImage" src="" class="max-w-[90vw] max-h-[90vh] object-contain">
+    </div>
+    
+    <!-- Chat Options Modal -->
+    <div id="chatOptionsModal" class="hidden fixed inset-0 z-50 flex items-end md:items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" onclick="closeModal('chatOptionsModal')"></div>
+        <div class="card border rounded-t-2xl md:rounded-2xl p-4 w-full max-w-sm relative z-10 fade-in">
+            <div class="w-12 h-1 bg-gray-300 rounded-full mx-auto mb-4 md:hidden"></div>
+            <div class="space-y-1">
+                <button onclick="searchMessages(); closeModal('chatOptionsModal')" class="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition">
+                    <i class="fas fa-search text-gray-500 w-5"></i>
+                    <span>Search Messages</span>
+                </button>
+                <button onclick="clearChat(); closeModal('chatOptionsModal')" class="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition">
+                    <i class="fas fa-broom text-gray-500 w-5"></i>
+                    <span>Clear Chat</span>
+                </button>
+                <button onclick="exportChat(); closeModal('chatOptionsModal')" class="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition">
+                    <i class="fas fa-download text-gray-500 w-5"></i>
+                    <span>Export Chat</span>
+                </button>
+                <button onclick="blockUser(); closeModal('chatOptionsModal')" class="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition text-red-600">
+                    <i class="fas fa-ban w-5"></i>
+                    <span>Block User</span>
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Message Context Menu -->
+    <div id="messageContextMenu" class="hidden fixed z-50 card border rounded-xl shadow-xl p-2 min-w-[160px]">
+        <button onclick="replyToMessage()" class="w-full flex items-center gap-3 px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-sm">
+            <i class="fas fa-reply text-gray-500"></i>
+            <span>Reply</span>
+        </button>
+        <button onclick="copyMessageText()" class="w-full flex items-center gap-3 px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-sm">
+            <i class="fas fa-copy text-gray-500"></i>
+            <span>Copy</span>
+        </button>
+        <button onclick="showReactions()" class="w-full flex items-center gap-3 px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-sm">
+            <i class="fas fa-smile text-gray-500"></i>
+            <span>React</span>
+        </button>
+        <div id="deleteForMe" class="hidden">
+            <button onclick="deleteMessageForMe()" class="w-full flex items-center gap-3 px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-sm text-orange-600">
+                <i class="fas fa-trash-alt"></i>
+                <span>Delete for me</span>
+            </button>
+        </div>
+        <div id="deleteForEveryone" class="hidden">
+            <button onclick="deleteMessageForEveryone()" class="w-full flex items-center gap-3 px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg text-sm text-red-600">
+                <i class="fas fa-trash"></i>
+                <span>Delete for everyone</span>
+            </button>
+        </div>
+    </div>
+    
+    <!-- Reactions Picker -->
+    <div id="reactionsPicker" class="hidden fixed z-50 card border rounded-full shadow-xl p-2 flex gap-1">
+        <button onclick="addReaction('❤️')" class="reaction-btn text-xl p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">❤️</button>
+        <button onclick="addReaction('😂')" class="reaction-btn text-xl p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">😂</button>
+        <button onclick="addReaction('👍')" class="reaction-btn text-xl p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">👍</button>
+        <button onclick="addReaction('🔥')" class="reaction-btn text-xl p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">🔥</button>
+        <button onclick="addReaction('😢')" class="reaction-btn text-xl p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">😢</button>
+        <button onclick="addReaction('😮')" class="reaction-btn text-xl p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">😮</button>
+    </div>
+    
+    <!-- Recovery Modal -->
+    <div id="recoveryModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" onclick="closeModal('recoveryModal')"></div>
+        <div class="card border rounded-2xl p-6 w-full max-w-md relative z-10 fade-in">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-bold">Recover Account</h3>
+                <button onclick="closeModal('recoveryModal')" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="mb-4">
+                <label class="block text-sm font-medium mb-2">Enter Recovery Code</label>
+                <input type="text" id="recoveryCodeInput" placeholder="Enter your backup code" 
+                    class="input-field w-full px-4 py-3 rounded-xl border">
+                <p class="text-xs text-gray-500 mt-2">This will restore your previous account on this device</p>
+            </div>
+            
+            <button onclick="recoverAccount()" 
+                class="w-full bg-gradient-to-r from-indigo-500 to-purple-600 text-white py-3 rounded-xl font-semibold hover:opacity-90 transition">
+                Recover Account
+            </button>
+        </div>
+    </div>
+    
+    <!-- Backup Modal -->
+    <div id="backupModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" onclick="closeModal('backupModal')"></div>
+        <div class="card border rounded-2xl p-6 w-full max-w-md relative z-10 fade-in">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-bold">Backup Identity</h3>
+                <button onclick="closeModal('backupModal')" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-4 mb-4">
+                <p class="text-sm text-yellow-800 dark:text-yellow-200">
+                    <i class="fas fa-exclamation-triangle mr-2"></i>
+                    Save this code securely! You'll need it to recover your account on a new device.
+                </p>
+            </div>
+            
+            <div class="bg-gray-100 dark:bg-gray-700 rounded-xl p-4 mb-4">
+                <p class="text-xs text-gray-500 mb-2">Your Recovery Code</p>
+                <code id="backupCode" class="text-lg font-mono font-bold text-indigo-600 break-all"></code>
+            </div>
+            
+            <button onclick="copyBackupCode()" 
+                class="w-full bg-gradient-to-r from-indigo-500 to-purple-600 text-white py-3 rounded-xl font-semibold hover:opacity-90 transition">
+                <i class="fas fa-copy mr-2"></i>Copy Code
+            </button>
+        </div>
+    </div>
+    
+    <!-- Search Messages Modal -->
+    <div id="searchMessagesModal" class="hidden fixed inset-0 z-50 flex items-start justify-center pt-20 p-4">
+        <div class="absolute inset-0 bg-black/50 backdrop-blur-sm" onclick="closeModal('searchMessagesModal')"></div>
+        <div class="card border rounded-2xl p-4 w-full max-w-lg relative z-10 fade-in">
+            <div class="flex items-center gap-3">
+                <i class="fas fa-search text-gray-400"></i>
+                <input type="text" id="searchMessagesInput" placeholder="Search messages..." 
+                    class="input-field flex-1 px-4 py-2 rounded-xl border" oninput="performMessageSearch()">
+                <button onclick="closeModal('searchMessagesModal')" class="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div id="searchResults" class="mt-4 max-h-60 overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // FIREBASE CONFIGURATION
+        // ==========================================
+        // Replace with your Firebase config
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT.firebaseapp.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.firestore();
+        const storage = firebase.storage();
+
+        // ==========================================
+        // GLOBAL STATE
+        // ==========================================
+        let currentUser = null;
+        let currentChat = null;
+        let currentChatId = null;
+        let selectedMessage = null;
+        let replyingTo = null;
+        let selectedImage = null;
+        let chatsListener = null;
+        let messagesListener = null;
+        let typingTimeout = null;
+        let lastMessageRateLimitTime = 0;
+        const MESSAGE_RATE_LIMIT = 500; // ms between messages
+
+        // ==========================================
+        // UTILITY FUNCTIONS
+        // ==========================================
+        function generateDeviceCode() {
+            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+            let code = '';
+            for (let i = 0; i < 9; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        function generateRecoveryCode() {
+            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+            let code = '';
+            for (let i = 0; i < 24; i++) {
+                if (i > 0 && i % 6 === 0) code += '-';
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-green-500',
+                error: 'bg-red-500',
+                info: 'bg-indigo-500',
+                warning: 'bg-yellow-500'
+            };
+            toast.className = `toast ${colors[type]} text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-2`;
+            toast.innerHTML = `
+                <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : type === 'warning' ? 'exclamation-triangle' : 'info-circle'}"></i>
+                <span>${message}</span>
+            `;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        function formatTime(timestamp) {
+            if (!timestamp) return '';
+            const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+            const now = new Date();
+            const diff = now - date;
+            
+            if (diff < 60000) return 'Just now';
+            if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
+            if (diff < 86400000) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            if (diff < 604800000) return date.toLocaleDateString([], { weekday: 'short' });
+            return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+        }
+
+        function formatFullTime(timestamp) {
+            if (!timestamp) return '';
+            const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+            return date.toLocaleString();
+        }
+
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.add('hidden');
+        }
+
+        function autoResize(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = Math.min(textarea.scrollHeight, 128) + 'px';
+        }
+
+        // ==========================================
+        // AUTHENTICATION & SETUP
+        // ==========================================
+        async function initApp() {
+            const storedDeviceCode = localStorage.getItem('deviceCode');
+            
+            if (storedDeviceCode) {
+                // Existing user
+                try {
+                    await auth.signInAnonymously();
+                    await loadUserProfile(storedDeviceCode);
+                } catch (error) {
+                    console.error('Auth error:', error);
+                    showToast('Authentication failed', 'error');
+                }
+            } else {
+                // New user - show setup
+                document.getElementById('loadingSection').classList.add('hidden');
+                document.getElementById('deviceCodeSection').classList.remove('hidden');
+                
+                const newCode = generateDeviceCode();
+                document.getElementById('displayDeviceCode').textContent = newCode;
+                localStorage.setItem('tempDeviceCode', newCode);
+                
+                try {
+                    await auth.signInAnonymously();
+                } catch (error) {
+                    console.error('Auth error:', error);
+                }
+            }
+        }
+
+        async function completeSetup() {
+            const username = document.getElementById('usernameInput').value.trim() || 'User';
+            const deviceCode = localStorage.getItem('tempDeviceCode');
+            
+            if (!deviceCode) {
+                showToast('Error: Please refresh and try again', 'error');
+                return;
+            }
+
+            try {
+                // Check if device code exists
+                const existingUser = await db.collection('users').doc(deviceCode).get();
+                if (existingUser.exists) {
+                    showToast('Device code already exists. Generating new one...', 'warning');
+                    const newCode = generateDeviceCode();
+                    document.getElementById('displayDeviceCode').textContent = newCode;
+                    localStorage.setItem('tempDeviceCode', newCode);
+                    return;
+                }
+
+                const recoveryCode = generateRecoveryCode();
+                const userData = {
+                    deviceCode: deviceCode,
+                    username: username,
+                    about: '',
+                    photoURL: `https://ui-avatars.com/api/?name=${encodeURIComponent(username)}&background=6366f1&color=fff`,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    lastSeen: firebase.firestore.FieldValue.serverTimestamp(),
+                    isOnline: true,
+                    recoveryCode: recoveryCode,
+                    settings: {
+                        darkMode: false,
+                        readReceipts: true,
+                        lastSeen: true,
+                        ghostMode: false
+                    },
+                    blockedUsers: []
+                };
+
+                await db.collection('users').doc(deviceCode).set(userData);
+                
+                localStorage.setItem('deviceCode', deviceCode);
+                localStorage.setItem('recoveryCode', recoveryCode);
+                localStorage.removeItem('tempDeviceCode');
+
+                currentUser = userData;
+                showMainApp();
+                showToast('Account created successfully!', 'success');
+            } catch (error) {
+                console.error('Setup error:', error);
+                showToast('Failed to create account', 'error');
+            }
+        }
+
+        async function loadUserProfile(deviceCode) {
+            try {
+                const userDoc = await db.collection('users').doc(deviceCode).get();
+                
+                if (userDoc.exists) {
+                    currentUser = { id: deviceCode, ...userDoc.data() };
+                    
+                    // Update online status
+                    await db.collection('users').doc(deviceCode).update({
+                        isOnline: true,
+                        lastSeen: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+
+                    showMainApp();
+                } else {
+                    // User document doesn't exist, clear and restart
+                    localStorage.removeItem('deviceCode');
+                    location.reload();
+                }
+            } catch (error) {
+                console.error('Load profile error:', error);
+                showToast('Failed to load profile', 'error');
+            }
+        }
+
+        function showMainApp() {
+            document.getElementById('welcomeScreen').classList.add('hidden');
+            document.getElementById('chatApp').classList.remove('hidden');
+            
+            // Apply saved theme
+            if (currentUser.settings?.darkMode) {
+                document.body.classList.remove('light');
+                document.body.classList.add('dark');
+                document.getElementById('darkModeToggle').checked = true;
+            }
+
+            updateUIWithUserData();
+            loadChats();
+            setupPresence();
+            checkMobileView();
+        }
+
+        function updateUIWithUserData() {
+            document.getElementById('myProfilePic').src = currentUser.photoURL;
+            document.getElementById('myUsername').textContent = currentUser.username;
+            document.getElementById('profileModalPic').src = currentUser.photoURL;
+            document.getElementById('profileUsername').value = currentUser.username;
+            document.getElementById('profileAbout').value = currentUser.about || '';
+            document.getElementById('profileDeviceCode').textContent = currentUser.deviceCode;
+            document.getElementById('settingsDeviceCode').textContent = currentUser.deviceCode;
+            
+            if (currentUser.createdAt) {
+                document.getElementById('profileCreatedAt').textContent = formatFullTime(currentUser.createdAt);
+            }
+            
+            // Settings
+            document.getElementById('readReceiptsToggle').checked = currentUser.settings?.readReceipts !== false;
+            document.getElementById('lastSeenToggle').checked = currentUser.settings?.lastSeen !== false;
+            document.getElementById('ghostModeToggle').checked = currentUser.settings?.ghostMode === true;
+        }
+
+        function setupPresence() {
+            // Update presence on visibility change
+            document.addEventListener('visibilitychange', async () => {
+                if (currentUser) {
+                    await db.collection('users').doc(currentUser.deviceCode).update({
+                        isOnline: !document.hidden,
+                        lastSeen: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                }
+            });
+
+            // Update presence before unload
+            window.addEventListener('beforeunload', () => {
+                if (currentUser) {
+                    navigator.sendBeacon && db.collection('users').doc(currentUser.deviceCode).update({
+                        isOnline: false,
+                        lastSeen: firebase.firestore.FieldValue.serverTimestamp()
+                    });
+                }
+            });
+        }
+
+        // ==========================================
+        // CHAT FUNCTIONS
+        // ==========================================
+        function loadChats() {
+            if (chatsListener) chatsListener();
+
+            chatsListener = db.collection('chats')
+                .where('participants', 'array-contains', currentUser.deviceCode)
+                .orderBy('lastMessageTime', 'desc')
+                .onSnapshot(snapshot => {
+                    document.getElementById('chatListSkeleton').classList.add('hidden');
+                    
+                    if (snapshot.empty) {
+                        document.getElementById('emptyChats').classList.remove('hidden');
+                        document.getElementById('chatListContent').classList.add('hidden');
+                        return;
+                    }
+
+                    document.getElementById('emptyChats').classList.add('hidden');
+                    document.getElementById('chatListContent').classList.remove('hidden');
+                    
+                    const chatListContent = document.getElementById('chatListContent');
+                    chatListContent.innerHTML = '';
+
+                    snapshot.docs.forEach(async doc => {
+                        const chat = { id: doc.id, ...doc.data() };
+                        const otherUserId = chat.participants.find(p => p !== currentUser.deviceCode);
+                        
+                        // Get other user's data
+                        const otherUserDoc = await db.collection('users').doc(otherUserId).get();
+                        const otherUser = otherUserDoc.exists ? otherUserDoc.data() : { username: 'Unknown', photoURL: '' };
+
+                        const unreadCount = chat.unreadCount?.[currentUser.deviceCode] || 0;
+                        
+                        const chatItem = document.createElement('div');
+                        chatItem.className = 'flex items-center gap-3 p-3 mx-2 rounded-xl cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 transition';
+                        chatItem.onclick = () => openChat(chat.id, otherUserId, otherUser);
+                        
+                        chatItem.innerHTML = `
+                            <div class="relative">
+                                <img src="${otherUser.photoURL || `https://ui-avatars.com/api/?name=${otherUser.username}&background=6366f1&color=fff`}" 
+                                    class="w-12 h-12 rounded-full object-cover">
+                                <div class="${otherUser.isOnline ? 'online-indicator' : 'offline-indicator'} absolute -bottom-0.5 -right-0.5"></div>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center justify-between">
+                                    <h4 class="font-semibold truncate">${otherUser.username}</h4>
+                                    <span class="text-xs text-gray-500">${formatTime(chat.lastMessageTime)}</span>
+                                </div>
+                                <div class="flex items-center justify-between">
+                                    <p class="text-sm text-gray-500 truncate">${chat.lastMessage || 'No messages yet'}</p>
+                                    ${unreadCount > 0 ? `<span class="bg-indigo-500 text-white text-xs px-2 py-0.5 rounded-full">${unreadCount}</span>` : ''}
+                                </div>
+                            </div>
+                        `;
+                        
+                        chatListContent.appendChild(chatItem);
+                    });
+                }, error => {
+                    console.error('Chats listener error:', error);
+                    showToast('Failed to load chats', 'error');
+                });
+        }
+
+        async function openChat(chatId, otherUserId, otherUser) {
+            currentChatId = chatId;
+            currentChat = { otherUserId, otherUser };
+
+            // Close sidebar on mobile
+            if (window.innerWidth < 768) {
+                document.getElementById('sidebar').classList.remove('open');
+            }
+
+            document.getElementById('emptyChatArea').classList.add('hidden');
+            document.getElementById('activeChat').classList.remove('hidden');
+
+            // Update header
+            document.getElementById('chatUserPic').src = otherUser.photoURL || `https://ui-avatars.com/api/?name=${otherUser.username}&background=6366f1&color=fff`;
+            document.getElementById('chatUserName').textContent = otherUser.username;
+            updateChatUserStatus(otherUserId);
+
+            // Clear unread count
+            await db.collection('chats').doc(chatId).update({
+                [`unreadCount.${currentUser.deviceCode}`]: 0
+            });
+
+            // Load messages
+            loadMessages(chatId);
+            
+            // Listen to other user's status
+            db.collection('users').doc(otherUserId).onSnapshot(doc => {
+                if (doc.exists) {
+                    const data = doc.data();
+                    currentChat.otherUser = data;
+                    updateChatUserStatus(otherUserId);
+                }
+            });
+
+            // Listen to typing status
+            db.collection('chats').doc(chatId).onSnapshot(doc => {
+                const data = doc.data();
+                const typing = data?.typing?.[otherUserId];
+                document.getElementById('typingIndicator').classList.toggle('hidden', !typing);
+            });
+        }
+
+        function updateChatUserStatus(userId) {
+            const otherUser = currentChat?.otherUser;
+            if (!otherUser) return;
+
+            const statusEl = document.getElementById('chatUserStatus');
+            const statusText = document.getElementById('chatUserStatusText');
+
+            if (otherUser.isOnline) {
+                statusEl.className = 'online-indicator absolute -bottom-0.5 -right-0.5';
+                statusText.textContent = 'Online';
+                statusText.className = 'text-xs text-green-500';
+            } else {
+                statusEl.className = 'offline-indicator absolute -bottom-0.5 -right-0.5';
+                if (currentUser.settings?.lastSeen !== false && otherUser.lastSeen) {
+                    statusText.textContent = `Last seen ${formatTime(otherUser.lastSeen)}`;
+                } else {
+                    statusText.textContent = 'Offline';
+                }
+                statusText.className = 'text-xs text-gray-500';
+            }
+        }
+
+        function loadMessages(chatId) {
+            if (messagesListener) messagesListener();
+
+            const messagesArea = document.getElementById('messagesArea');
+            
+            messagesListener = db.collection('chats').doc(chatId)
+                .collection('messages')
+                .orderBy('timestamp', 'asc')
+                .onSnapshot(snapshot => {
+                    messagesArea.innerHTML = '';
+
+                    snapshot.docs.forEach(doc => {
+                        const msg = { id: doc.id, ...doc.data() };
+                        
+                        // Check if deleted for current user
+                        if (msg.deletedFor?.includes(currentUser.deviceCode)) return;
+                        if (msg.deletedForEveryone) return;
+
+                        const isSent = msg.senderId === currentUser.deviceCode;
+                        const messageEl = createMessageElement(msg, isSent);
+                        messagesArea.appendChild(messageEl);
+
+                        // Mark as read
+                        if (!isSent && msg.status !== 'read' && !currentUser.settings?.ghostMode) {
+                            db.collection('chats').doc(chatId).collection('messages').doc(doc.id).update({
+                                status: 'read'
+                            });
+                        }
+                    });
+
+                    // Scroll to bottom
+                    messagesArea.scrollTop = messagesArea.scrollHeight;
+                }, error => {
+                    console.error('Messages listener error:', error);
+                });
+        }
+
+        function createMessageElement(msg, isSent) {
+            const div = document.createElement('div');
+            div.className = `flex ${isSent ? 'justify-end' : 'justify-start'} fade-in`;
+            div.dataset.messageId = msg.id;
+
+            let content = '';
+            
+            // Reply preview
+            if (msg.replyTo) {
+                content += `
+                    <div class="reply-preview pl-2 py-1 mb-1 rounded text-xs opacity-75">
+                        <p class="font-medium">${msg.replyTo.senderName}</p>
+                        <p class="truncate max-w-[150px]">${msg.replyTo.text || '📷 Image'}</p>
+                    </div>
+                `;
+            }
+
+            // Image
+            if (msg.imageURL) {
+                content += `<img src="${msg.imageURL}" class="max-w-[200px] rounded-lg mb-1 cursor-pointer" onclick="viewImage('${msg.imageURL}')">`;
+            }
+
+            // Text
+            if (msg.text) {
+                content += `<p class="break-words">${escapeHtml(msg.text)}</p>`;
+            }
+
+            // Reactions
+            if (msg.reactions && Object.keys(msg.reactions).length > 0) {
+                const reactionCounts = {};
+                Object.values(msg.reactions).forEach(r => {
+                    reactionCounts[r] = (reactionCounts[r] || 0) + 1;
+                });
+                content += `<div class="flex gap-1 mt-1">`;
+                Object.entries(reactionCounts).forEach(([emoji, count]) => {
+                    content += `<span class="text-xs bg-white/20 dark:bg-black/20 px-1.5 py-0.5 rounded-full">${emoji}${count > 1 ? count : ''}</span>`;
+                });
+                content += `</div>`;
+            }
+
+            // Time and status
+            const statusIcon = isSent ? (msg.status === 'read' ? '✓✓' : msg.status === 'delivered' ? '✓✓' : '✓') : '';
+            content += `
+                <div class="flex items-center justify-end gap-1 mt-1">
+                    <span class="text-[10px] opacity-60">${formatTime(msg.timestamp)}</span>
+                    ${isSent ? `<span class="text-[10px] ${msg.status === 'read' ? 'text-blue-300' : 'opacity-60'}">${statusIcon}</span>` : ''}
+                </div>
+            `;
+
+            div.innerHTML = `
+                <div class="${isSent ? 'message-sent' : 'message-received'} max-w-[75%] px-4 py-2 cursor-pointer"
+                    oncontextmenu="showMessageMenu(event, '${msg.id}', ${isSent})"
+                    onclick="handleMessageClick(event, '${msg.id}', ${isSent})">
+                    ${content}
+                </div>
+            `;
+
+            return div;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        async function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const text = input.value.trim();
+            
+            if (!text && !selectedImage) return;
+            if (!currentChatId) return;
+
+            // Rate limiting
+            const now = Date.now();
+            if (now - lastMessageRateLimitTime < MESSAGE_RATE_LIMIT) {
+                showToast('Please wait before sending another message', 'warning');
+                return;
+            }
+            lastMessageRateLimitTime = now;
+
+            try {
+                let imageURL = null;
+                
+                // Upload image if selected
+                if (selectedImage) {
+                    const fileName = `chat-images/${currentChatId}/${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                    const ref = storage.ref(fileName);
+                    await ref.put(selectedImage);
+                    imageURL = await ref.getDownloadURL();
+                }
+
+                const messageData = {
+                    senderId: currentUser.deviceCode,
+                    text: text || null,
+                    imageURL: imageURL,
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp(),
+                    status: 'sent',
+                    reactions: {},
+                    deletedFor: [],
+                    deletedForEveryone: false
+                };
+
+                // Add reply data if replying
+                if (replyingTo) {
+                    messageData.replyTo = {
+                        messageId: replyingTo.id,
+                        senderName: replyingTo.senderName,
+                        text: replyingTo.text
+                    };
+                }
+
+                await db.collection('chats').doc(currentChatId).collection('messages').add(messageData);
+
+                // Update chat metadata
+                await db.collection('chats').doc(currentChatId).update({
+                    lastMessage: text || '📷 Image',
+                    lastMessageTime: firebase.firestore.FieldValue.serverTimestamp(),
+                    [`unreadCount.${currentChat.otherUserId}`]: firebase.firestore.FieldValue.increment(1)
+                });
+
+                // Clear input
+                input.value = '';
+                input.style.height = 'auto';
+                cancelReply();
+                cancelImage();
+
+                // Clear typing indicator
+                await db.collection('chats').doc(currentChatId).update({
+                    [`typing.${currentUser.deviceCode}`]: false
+                });
+
+            } catch (error) {
+                console.error('Send message error:', error);
+                showToast('Failed to send message', 'error');
+            }
+        }
+
+        async function startNewChat() {
+            const code = document.getElementById('newChatCode').value.trim().toUpperCase();
+            
+            if (!code) {
+                showToast('Please enter a device code', 'warning');
+                return;
+            }
+
+            if (code === currentUser.deviceCode) {
+                showToast('You cannot chat with yourself', 'warning');
+                return;
+            }
+
+            try {
+                // Check if user exists
+                const userDoc = await db.collection('users').doc(code).get();
+                if (!userDoc.exists) {
+                    showToast('User not found', 'error');
+                    return;
+                }
+
+                // Check if blocked
+                const otherUser = userDoc.data();
+                if (otherUser.blockedUsers?.includes(currentUser.deviceCode)) {
+                    showToast('Cannot start chat with this user', 'error');
+                    return;
+                }
+
+                if (currentUser.blockedUsers?.includes(code)) {
+                    showToast('You have blocked this user', 'error');
+                    return;
+                }
+
+                // Check if chat already exists
+                const existingChat = await db.collection('chats')
+                    .where('participants', 'array-contains', currentUser.deviceCode)
+                    .get();
+
+                let chatId = null;
+                existingChat.docs.forEach(doc => {
+                    if (doc.data().participants.includes(code)) {
+                        chatId = doc.id;
+                    }
+                });
+
+                if (!chatId) {
+                    // Create new chat
+                    const chatRef = await db.collection('chats').add({
+                        participants: [currentUser.deviceCode, code],
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+                        lastMessage: null,
+                        lastMessageTime: firebase.firestore.FieldValue.serverTimestamp(),
+                        unreadCount: {
+                            [currentUser.deviceCode]: 0,
+                            [code]: 0
+                        },
+                        typing: {
+                            [currentUser.deviceCode]: false,
+                            [code]: false
+                        }
+                    });
+                    chatId = chatRef.id;
+                }
+
+                closeModal('newChatModal');
+                document.getElementById('newChatCode').value = '';
+                openChat(chatId, code, otherUser);
+                showToast('Chat started!', 'success');
+
+            } catch (error) {
+                console.error('Start chat error:', error);
+                showToast('Failed to start chat', 'error');
+            }
+        }
+
+        // ==========================================
+        // MESSAGE ACTIONS
+        // ==========================================
+        function handleMessageClick(event, messageId, isSent) {
+            // On mobile, single tap shows menu
+            if (window.innerWidth < 768) {
+                showMessageMenu(event, messageId, isSent);
+            }
+        }
+
+        function showMessageMenu(event, messageId, isSent) {
+            event.preventDefault();
+            selectedMessage = { id: messageId, isSent };
+
+            const menu = document.getElementById('messageContextMenu');
+            menu.classList.remove('hidden');
+            
+            // Position menu
+            const x = Math.min(event.clientX, window.innerWidth - 180);
+            const y = Math.min(event.clientY, window.innerHeight - 200);
+            menu.style.left = x + 'px';
+            menu.style.top = y + 'px';
+
+            // Show/hide delete options
+            document.getElementById('deleteForMe').classList.remove('hidden');
+            document.getElementById('deleteForEveryone').classList.toggle('hidden', !isSent);
+
+            // Close on click outside
+            setTimeout(() => {
+                document.addEventListener('click', closeContextMenus, { once: true });
+            }, 10);
+        }
+
+        function closeContextMenus() {
+            document.getElementById('messageContextMenu').classList.add('hidden');
+            document.getElementById('reactionsPicker').classList.add('hidden');
+        }
+
+        async function replyToMessage() {
+            closeContextMenus();
+            if (!selectedMessage) return;
+
+            const msgDoc = await db.collection('chats').doc(currentChatId)
+                .collection('messages').doc(selectedMessage.id).get();
+            
+            if (msgDoc.exists) {
+                const msg = msgDoc.data();
+                replyingTo = {
+                    id: selectedMessage.id,
+                    senderName: msg.senderId === currentUser.deviceCode ? 'You' : currentChat.otherUser.username,
+                    text: msg.text
+                };
+
+                document.getElementById('replyPreview').classList.remove('hidden');
+                document.getElementById('replyToName').textContent = replyingTo.senderName;
+                document.getElementById('replyToText').textContent = replyingTo.text || '📷 Image';
+                document.getElementById('messageInput').focus();
+            }
+        }
+
+        function cancelReply() {
+            replyingTo = null;
+            document.getElementById('replyPreview').classList.add('hidden');
+        }
+
+        async function copyMessageText() {
+            closeContextMenus();
+            if (!selectedMessage) return;
+
+            const msgDoc = await db.collection('chats').doc(currentChatId)
+                .collection('messages').doc(selectedMessage.id).get();
+            
+            if (msgDoc.exists && msgDoc.data().text) {
+                navigator.clipboard.writeText(msgDoc.data().text);
+                showToast('Message copied', 'success');
+            }
+        }
+
+        function showReactions() {
+            closeContextMenus();
+            const picker = document.getElementById('reactionsPicker');
+            picker.classList.remove('hidden');
+            
+            // Position picker
+            const msgEl = document.querySelector(`[data-message-id="${selectedMessage.id}"]`);
+            if (msgEl) {
+                const rect = msgEl.getBoundingClientRect();
+                picker.style.left = Math.min(rect.left, window.innerWidth - 250) + 'px';
+                picker.style.top = (rect.top - 50) + 'px';
+            }
+
+            setTimeout(() => {
+                document.addEventListener('click', closeContextMenus, { once: true });
+            }, 10);
+        }
+
+        async function addReaction(emoji) {
+            closeContextMenus();
+            if (!selectedMessage) return;
+
+            try {
+                await db.collection('chats').doc(currentChatId)
+                    .collection('messages').doc(selectedMessage.id).update({
+                        [`reactions.${currentUser.deviceCode}`]: emoji
+                    });
+            } catch (error) {
+                console.error('Add reaction error:', error);
+            }
+        }
+
+        async function deleteMessageForMe() {
+            closeContextMenus();
+            if (!selectedMessage) return;
+
+            try {
+                await db.collection('chats').doc(currentChatId)
+                    .collection('messages').doc(selectedMessage.id).update({
+                        deletedFor: firebase.firestore.FieldValue.arrayUnion(currentUser.deviceCode)
+                    });
+                showToast('Message deleted', 'success');
+            } catch (error) {
+                console.error('Delete message error:', error);
+                showToast('Failed to delete message', 'error');
+            }
+        }
+
+        async function deleteMessageForEveryone() {
+            closeContextMenus();
+            if (!selectedMessage) return;
+
+            try {
+                const msgDoc = await db.collection('chats').doc(currentChatId)
+                    .collection('messages').doc(selectedMessage.id).get();
+                
+                if (msgDoc.exists) {
+                    const msg = msgDoc.data();
+                    const timeDiff = Date.now() - msg.timestamp?.toDate?.()?.getTime();
+                    
+                    // Only allow delete within 1 hour
+                    if (timeDiff > 3600000) {
+                        showToast('Cannot delete messages older than 1 hour', 'warning');
+                        return;
+                    }
+
+                    await db.collection('chats').doc(currentChatId)
+                        .collection('messages').doc(selectedMessage.id).update({
+                            deletedForEveryone: true,
+                            text: null,
+                            imageURL: null
+                        });
+                    showToast('Message deleted for everyone', 'success');
+                }
+            } catch (error) {
+                console.error('Delete message error:', error);
+                showToast('Failed to delete message', 'error');
+            }
+        }
+
+        // ==========================================
+        // TYPING INDICATOR
+        // ==========================================
+        async function handleTyping() {
+            if (!currentChatId) return;
+
+            // Set typing to true
+            await db.collection('chats').doc(currentChatId).update({
+                [`typing.${currentUser.deviceCode}`]: true
+            });
+
+            // Clear existing timeout
+            if (typingTimeout) clearTimeout(typingTimeout);
+
+            // Set typing to false after 3 seconds of inactivity
+            typingTimeout = setTimeout(async () => {
+                await db.collection('chats').doc(currentChatId).update({
+                    [`typing.${currentUser.deviceCode}`]: false
+                });
+            }, 3000);
+        }
+
+        // ==========================================
+        // IMAGE HANDLING
+        // ==========================================
+        function handleImageSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Validate file type
+            if (!file.type.startsWith('image/')) {
+                showToast('Please select an image file', 'warning');
+                return;
+            }
+
+            // Validate file size (5MB max)
+            if (file.size > 5 * 1024 * 1024) {
+                showToast('Image must be less than 5MB', 'warning');
+                return;
+            }
+
+            selectedImage = file;
+            
+            // Show preview
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                document.getElementById('previewImage').src = e.target.result;
+                document.getElementById('imagePreview').classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function cancelImage() {
+            selectedImage = null;
+            document.getElementById('imagePreview').classList.add('hidden');
+            document.getElementById('imageInput').value = '';
+        }
+
+        function viewImage(url) {
+            document.getElementById('viewerImage').src = url;
+            document.getElementById('imageViewerModal').classList.remove('hidden');
+        }
+
+        // ==========================================
+        // PROFILE & SETTINGS
+        // ==========================================
+        function showProfileModal() {
+            document.getElementById('profileModal').classList.remove('hidden');
+        }
+
+        function showSettingsModal() {
+            document.getElementById('settingsModal').classList.remove('hidden');
+        }
+
+        function showNewChatModal() {
+            document.getElementById('newChatModal').classList.remove('hidden');
+        }
+
+        function showChatOptions() {
+            document.getElementById('chatOptionsModal').classList.remove('hidden');
+        }
+
+        function showUserProfileModal() {
+            if (!currentChat) return;
+            
+            const user = currentChat.otherUser;
+            document.getElementById('userProfilePic').src = user.photoURL;
+            document.getElementById('userProfileName').textContent = user.username;
+            document.getElementById('userProfileAbout').textContent = user.about || 'No bio yet';
+            
+            if (user.isOnline) {
+                document.getElementById('userProfileStatus').innerHTML = '<i class="fas fa-circle text-[8px] mr-1"></i>Online';
+                document.getElementById('userProfileStatus').className = 'text-xs text-green-500 mt-2';
+            } else {
+                document.getElementById('userProfileStatus').innerHTML = `<i class="fas fa-circle text-[8px] mr-1"></i>Last seen ${formatTime(user.lastSeen)}`;
+                document.getElementById('userProfileStatus').className = 'text-xs text-gray-500 mt-2';
+            }
+            
+            document.getElementById('userProfileModal').classList.remove('hidden');
+        }
+
+        async function saveProfile() {
+            const username = document.getElementById('profileUsername').value.trim();
+            const about = document.getElementById('profileAbout').value.trim();
+
+            if (!username) {
+                showToast('Username cannot be empty', 'warning');
+                return;
+            }
+
+            try {
+                await db.collection('users').doc(currentUser.deviceCode).update({
+                    username: username,
+                    about: about
+                });
+
+                currentUser.username = username;
+                currentUser.about = about;
+                updateUIWithUserData();
+                closeModal('profileModal');
+                showToast('Profile updated', 'success');
+            } catch (error) {
+                console.error('Save profile error:', error);
+                showToast('Failed to update profile', 'error');
+            }
+        }
+
+        async function updateProfilePhoto(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (!file.type.startsWith('image/')) {
+                showToast('Please select an image', 'warning');
+                return;
+            }
+
+            if (file.size > 2 * 1024 * 1024) {
+                showToast('Image must be less than 2MB', 'warning');
+                return;
+            }
+
+            try {
+                const fileName = `profile-photos/${currentUser.deviceCode}`;
+                const ref = storage.ref(fileName);
+                await ref.put(file);
+                const photoURL = await ref.getDownloadURL();
+
+                await db.collection('users').doc(currentUser.deviceCode).update({ photoURL });
+                
+                currentUser.photoURL = photoURL;
+                updateUIWithUserData();
+                showToast('Photo updated', 'success');
+            } catch (error) {
+                console.error('Update photo error:', error);
+                showToast('Failed to update photo', 'error');
+            }
+        }
+
+        function toggleDarkMode() {
+            const isDark = document.getElementById('darkModeToggle').checked;
+            document.body.classList.toggle('dark', isDark);
+            document.body.classList.toggle('light', !isDark);
+            saveSettings();
+        }
+
+        async function saveSettings() {
+            if (!currentUser) return;
+
+            const settings = {
+                darkMode: document.getElementById('darkModeToggle').checked,
+                readReceipts: document.getElementById('readReceiptsToggle').checked,
+                lastSeen: document.getElementById('lastSeenToggle').checked,
+                ghostMode: document.getElementById('ghostModeToggle').checked
+            };
+
+            try {
+                await db.collection('users').doc(currentUser.deviceCode).update({ settings });
+                currentUser.settings = settings;
+                localStorage.setItem('settings', JSON.stringify(settings));
+            } catch (error) {
+                console.error('Save settings error:', error);
+            }
+        }
+
+        // ==========================================
+        // BLOCK & REPORT
+        // ==========================================
+        async function blockUser() {
+            if (!currentChat) return;
+
+            if (confirm(`Block ${currentChat.otherUser.username}? They won't be able to message you.`)) {
+                try {
+                    await db.collection('users').doc(currentUser.deviceCode).update({
+                        blockedUsers: firebase.firestore.FieldValue.arrayUnion(currentChat.otherUserId)
+                    });
+                    
+                    currentUser.blockedUsers = currentUser.blockedUsers || [];
+                    currentUser.blockedUsers.push(currentChat.otherUserId);
+                    
+                    closeModal('userProfileModal');
+                    closeModal('chatOptionsModal');
+                    showToast('User blocked', 'success');
+                } catch (error) {
+                    console.error('Block user error:', error);
+                    showToast('Failed to block user', 'error');
+                }
+            }
+        }
+
+        async function reportUser() {
+            if (!currentChat) return;
+
+            const reason = prompt('Why are you reporting this user?');
+            if (!reason) return;
+
+            try {
+                await db.collection('reports').add({
+                    reporterId: currentUser.deviceCode,
+                    reportedId: currentChat.otherUserId,
+                    reason: reason,
+                    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                
+                closeModal('userProfileModal');
+                showToast('Report submitted', 'success');
+            } catch (error) {
+                console.error('Report error:', error);
+                showToast('Failed to submit report', 'error');
+            }
+        }
+
+        // ==========================================
+        // BACKUP & RECOVERY
+        // ==========================================
+        function showBackupModal() {
+            const recoveryCode = localStorage.getItem('recoveryCode') || currentUser.recoveryCode;
+            document.getElementById('backupCode').textContent = recoveryCode;
+            document.getElementById('backupModal').classList.remove('hidden');
+        }
+
+        function showRecoveryModal() {
+            document.getElementById('recoveryModal').classList.remove('hidden');
+        }
+
+        function copyBackupCode() {
+            const code = document.getElementById('backupCode').textContent;
+            navigator.clipboard.writeText(code);
+            showToast('Recovery code copied', 'success');
+        }
+
+        async function recoverAccount() {
+            const code = document.getElementById('recoveryCodeInput').value.trim().toUpperCase();
+            
+            if (!code) {
+                showToast('Please enter a recovery code', 'warning');
+                return;
+            }
+
+            try {
+                const usersRef = await db.collection('users').where('recoveryCode', '==', code).get();
+                
+                if (usersRef.empty) {
+                    showToast('Invalid recovery code', 'error');
+                    return;
+                }
+
+                const userDoc = usersRef.docs[0];
+                const userData = userDoc.data();
+                
+                localStorage.setItem('deviceCode', userData.deviceCode);
+                localStorage.setItem('recoveryCode', code);
+                
+                closeModal('recoveryModal');
+                location.reload();
+            } catch (error) {
+                console.error('Recovery error:', error);
+                showToast('Failed to recover account', 'error');
+            }
+        }
+
+        function copyDeviceCode() {
+            const code = currentUser?.deviceCode || document.getElementById('displayDeviceCode').textContent;
+            navigator.clipboard.writeText(code);
+            showToast('Device code copied', 'success');
+        }
+
+        // ==========================================
+        // SEARCH & MISC
+        // ==========================================
+        function searchMessages() {
+            document.getElementById('searchMessagesModal').classList.remove('hidden');
+            document.getElementById('searchMessagesInput').focus();
+        }
+
+        async function performMessageSearch() {
+            const query = document.getElementById('searchMessagesInput').value.toLowerCase();
+            const resultsEl = document.getElementById('searchResults');
+            
+            if (!query || !currentChatId) {
+                resultsEl.innerHTML = '';
+                return;
+            }
+
+            try {
+                const messages = await db.collection('chats').doc(currentChatId)
+                    .collection('messages').orderBy('timestamp', 'desc').get();
+                
+                const results = messages.docs.filter(doc => {
+                    const msg = doc.data();
+                    return msg.text?.toLowerCase().includes(query);
+                }).slice(0, 10);
+
+                resultsEl.innerHTML = results.map(doc => {
+                    const msg = doc.data();
+                    return `
+                        <div class="p-3 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg cursor-pointer text-sm" 
+                            onclick="scrollToMessage('${doc.id}')">
+                            <p class="truncate">${msg.text}</p>
+                            <span class="text-xs text-gray-500">${formatTime(msg.timestamp)}</span>
+                        </div>
+                    `;
+                }).join('');
+
+                if (results.length === 0) {
+                    resultsEl.innerHTML = '<p class="text-center text-gray-500 py-4">No messages found</p>';
+                }
+            } catch (error) {
+                console.error('Search error:', error);
+            }
+        }
+
+        function scrollToMessage(messageId) {
+            closeModal('searchMessagesModal');
+            const msgEl = document.querySelector(`[data-message-id="${messageId}"]`);
+            if (msgEl) {
+                msgEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                msgEl.querySelector('div').classList.add('ring-2', 'ring-indigo-500');
+                setTimeout(() => {
+                    msgEl.querySelector('div').classList.remove('ring-2', 'ring-indigo-500');
+                }, 2000);
+            }
+        }
+
+        async function clearChat() {
+            if (!currentChatId) return;
+            
+            if (confirm('Clear all messages? This only affects your view.')) {
+                try {
+                    const messages = await db.collection('chats').doc(currentChatId)
+                        .collection('messages').get();
+                    
+                    const batch = db.batch();
+                    messages.docs.forEach(doc => {
+                        batch.update(doc.ref, {
+                            deletedFor: firebase.firestore.FieldValue.arrayUnion(currentUser.deviceCode)
+                        });
+                    });
+                    await batch.commit();
+                    
+                    showToast('Chat cleared', 'success');
+                } catch (error) {
+                    console.error('Clear chat error:', error);
+                    showToast('Failed to clear chat', 'error');
+                }
+            }
+        }
+
+        function exportChat() {
+            // Export chat as text
+            const messagesArea = document.getElementById('messagesArea');
+            const messages = messagesArea.querySelectorAll('[data-message-id]');
+            
+            let exportText = `Chat with ${currentChat.otherUser.username}\n`;
+            exportText += `Exported on ${new Date().toLocaleString()}\n\n`;
+            
+            messages.forEach(msg => {
+                const text = msg.querySelector('p')?.textContent || '[Image]';
+                const time = msg.querySelector('.text-\\[10px\\]')?.textContent || '';
+                const isSent = msg.classList.contains('justify-end');
+                exportText += `${isSent ? 'You' : currentChat.otherUser.username}: ${text} (${time})\n`;
+            });
+
+            const blob = new Blob([exportText], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `chat_${currentChat.otherUser.username}_${Date.now()}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+            
+            showToast('Chat exported', 'success');
+        }
+
+        function clearLocalCache() {
+            if (confirm('Clear local cache? This will not affect your account.')) {
+                localStorage.removeItem('settings');
+                showToast('Cache cleared', 'success');
+            }
+        }
+
+        async function confirmDeleteAccount() {
+            if (confirm('Delete your account? This cannot be undone!')) {
+                if (confirm('Are you absolutely sure? All your data will be permanently deleted.')) {
+                    try {
+                        await db.collection('users').doc(currentUser.deviceCode).delete();
+                        localStorage.clear();
+                        location.reload();
+                    } catch (error) {
+                        console.error('Delete account error:', error);
+                        showToast('Failed to delete account', 'error');
+                    }
+                }
+            }
+        }
+
+        // ==========================================
+        // MOBILE HANDLING
+        // ==========================================
+        function checkMobileView() {
+            const isMobile = window.innerWidth < 768;
+            const mobileBtn = document.getElementById('mobileMenuBtn');
+            
+            if (isMobile) {
+                mobileBtn.classList.remove('hidden');
+                mobileBtn.classList.add('flex');
+            } else {
+                mobileBtn.classList.add('hidden');
+                mobileBtn.classList.remove('flex');
+            }
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            sidebar.classList.toggle('open');
+        }
+
+        function closeChatMobile() {
+            document.getElementById('activeChat').classList.add('hidden');
+            document.getElementById('emptyChatArea').classList.remove('hidden');
+            toggleSidebar();
+        }
+
+        window.addEventListener('resize', checkMobileView);
+
+        // Handle enter key for sending messages
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('messageInput')?.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                }
+            });
+        });
+
+        // Initialize app
+        initApp();
+    </script>
+</body>
+</html>
